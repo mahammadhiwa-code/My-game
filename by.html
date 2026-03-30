@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="ku">
+<head>
+<meta charset="UTF-8">
+<title>کڵش رۆیال بە حیزی</title>
+
+<style>
+body {
+    background:#111;
+    color:white;
+    text-align:center;
+    font-family:Arial;
+}
+
+#game-board {
+    width:400px;
+    height:600px;
+    position:relative;
+    margin:auto;
+    border:4px solid white;
+    overflow:hidden;
+
+    background: linear-gradient(
+        to bottom,
+        #4caf50 0%,
+        #4caf50 45%,
+        #3498db 45%,
+        #3498db 55%,
+        #4caf50 55%,
+        #4caf50 100%
+    );
+}
+
+/* bridges */
+.bridge {
+    position:absolute;
+    width:60px;
+    height:40px;
+    background:#8e5a2b;
+    top:280px;
+    border-radius:10px;
+}
+#bridge-left { left:50px; }
+#bridge-right { right:50px; }
+
+/* towers */
+.tower {
+    position:absolute;
+    font-size:20px;
+}
+#p-king { bottom:10px; left:170px; }
+#p-left { bottom:80px; left:40px; }
+#p-right { bottom:80px; right:40px; }
+
+#e-king { top:10px; left:170px; }
+#e-left { top:80px; left:40px; }
+#e-right { top:80px; right:40px; }
+
+/* troop */
+.troop {
+    position:absolute;
+    font-size:22px;
+}
+
+/* deck */
+#deck {
+    display:flex;
+    justify-content:center;
+    margin-top:10px;
+}
+
+.card {
+    width:60px;
+    height:70px;
+    border:2px solid white;
+    margin:5px;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    align-items:center;
+    cursor:pointer;
+    background:#222;
+    border-radius:10px;
+}
+
+.card.selected {
+    border-color:yellow;
+    transform: scale(1.1);
+}
+
+.cost {
+    font-size:12px;
+}
+</style>
+</head>
+
+<body>
+
+<h2>🔥 کلش رۆیال بە حیزی</h2>
+
+<div id="game-board" onclick="spawnTroop(event)">
+    <div id="bridge-left" class="bridge"></div>
+    <div id="bridge-right" class="bridge"></div>
+
+    <div id="p-king" class="tower">👑</div>
+    <div id="p-left" class="tower">🏰</div>
+    <div id="p-right" class="tower">🏰</div>
+
+    <div id="e-king" class="tower">👑</div>
+    <div id="e-left" class="tower">🏰</div>
+    <div id="e-right" class="tower">🏰</div>
+</div>
+
+<div>Elixir: <span id="elixir">5</span>/10</div>
+
+<div id="deck"></div>
+
+<script>
+const board = document.getElementById("game-board");
+
+let elixir = 5;
+let troops = [];
+
+const troopTypes = {
+    knight:{hp:120,dmg:15,speed:1.5,range:25,cost:3,emoji:'🛡️'},
+    fast:{hp:70,dmg:10,speed:3,range:25,cost:2,emoji:'⚡'},
+    tank:{hp:300,dmg:25,speed:0.8,range:30,cost:5,emoji:'🐘'}
+};
+
+/* deck */
+let deck = ['knight','fast','tank','knight'];
+let selectedCard = null;
+
+/* towers */
+const towers = [
+    {x:200,y:560,hp:2000,team:'player',el:document.getElementById("p-king"),cd:0},
+    {x:60,y:500,hp:1200,team:'player',el:document.getElementById("p-left"),cd:0},
+    {x:340,y:500,hp:1200,team:'player',el:document.getElementById("p-right"),cd:0},
+
+    {x:200,y:40,hp:2000,team:'enemy',el:document.getElementById("e-king"),cd:0},
+    {x:60,y:100,hp:1200,team:'enemy',el:document.getElementById("e-left"),cd:0},
+    {x:340,y:100,hp:1200,team:'enemy',el:document.getElementById("e-right"),cd:0}
+];
+
+/* deck UI */
+function renderDeck(){
+    const deckEl = document.getElementById("deck");
+    deckEl.innerHTML = "";
+
+    deck.forEach((card,i)=>{
+        let c=document.createElement("div");
+        c.className="card";
+        if(selectedCard===i) c.classList.add("selected");
+
+        c.innerHTML = `
+            <div>${troopTypes[card].emoji}</div>
+            <div class="cost">${troopTypes[card].cost}</div>
+        `;
+
+        c.onclick=()=>{
+            selectedCard=i;
+            renderDeck();
+        };
+
+        deckEl.appendChild(c);
+    });
+}
+renderDeck();
+
+/* spawn */
+function spawnTroop(e){
+    if(selectedCard===null) return;
+
+    const rect = board.getBoundingClientRect();
+    let x = e.clientX - rect.left;
+    let y = e.clientY - rect.top;
+
+    if(y < 300) return;
+
+    let type = deck[selectedCard];
+    let t = troopTypes[type];
+
+    if(elixir < t.cost) return;
+
+    elixir -= t.cost;
+    updateUI();
+
+    createTroop(x,y,'player',type);
+
+    deck.splice(selectedCard,1);
+    deck.push(randomCard());
+
+    selectedCard=null;
+    renderDeck();
+}
+
+/* troop */
+function createTroop(x,y,team,type){
+    let t=troopTypes[type];
+
+    let el=document.createElement("div");
+    el.className="troop";
+    el.innerText=t.emoji;
+    board.appendChild(el);
+
+    troops.push({
+        x,y,
+        hp:t.hp,max:t.hp,
+        dmg:t.dmg,
+        speed:t.speed,
+        range:t.range,
+        team,
+        el,
+        cd:0
+    });
+}
+
+/* elixir */
+function updateUI(){
+    document.getElementById("elixir").innerText=elixir;
+}
+setInterval(()=>{
+    if(elixir<10){elixir++;updateUI();}
+},1000);
+
+/* AI */
+setInterval(()=>{
+    let keys=Object.keys(troopTypes);
+    let r=keys[Math.floor(Math.random()*keys.length)];
+    createTroop(Math.random()*300+50,120,'enemy',r);
+},2200);
+
+/* loop */
+setInterval(()=>{
+    troops.forEach((t,i)=>{
+
+        if(t.hp<=0){
+            t.el.remove();
+            troops.splice(i,1);
+            return;
+        }
+
+        let target=findTarget(t);
+        if(!target) return;
+
+        let dx=target.x-t.x;
+        let dy=target.y-t.y;
+        let d=Math.hypot(dx,dy);
+
+        /* river */
+        if(
+            t.y > 260 && t.y < 340 &&
+            !(t.x > 50 && t.x < 110) &&
+            !(t.x > 290 && t.x < 350)
+        ) return;
+
+        if(d>t.range){
+            t.x+=dx/d*t.speed;
+            t.y+=dy/d*t.speed;
+        }else{
+            if(t.cd<=0){
+                target.hp-=t.dmg;
+                fx(target.x,target.y);
+                t.cd=25;
+            }else t.cd--;
+        }
+
+        t.el.style.transform=`translate(${t.x}px,${t.y}px)`;
+    });
+
+    towerAttack();
+    checkWin();
+
+},30);
+
+/* targeting */
+function findTarget(t){
+    let enemies=troops.filter(e=>e.team!==t.team);
+    if(enemies.length){
+        return enemies.reduce((a,b)=>{
+            let da=Math.hypot(t.x-a.x,t.y-a.y);
+            let db=Math.hypot(t.x-b.x,t.y-b.y);
+            return da<db?a:b;
+        });
+    }
+    return towers.find(tt=>tt.team!==t.team);
+}
+
+/* tower attack */
+function towerAttack(){
+    towers.forEach(t=>{
+        if(t.cd>0){t.cd--;return;}
+        let enemy=troops.find(e=>e.team!==t.team && Math.hypot(e.x-t.x,e.y-t.y)<120);
+        if(enemy){
+            enemy.hp-=10;
+            fx(enemy.x,enemy.y);
+            t.cd=40;
+        }
+    });
+}
+
+/* effects */
+function fx(x,y){
+    let e=document.createElement("div");
+    e.innerText="💥";
+    e.style.position="absolute";
+    e.style.left=x+"px";
+    e.style.top=y+"px";
+    board.appendChild(e);
+    setTimeout(()=>e.remove(),300);
+}
+
+/* win */
+function checkWin(){
+    if(towers[3].hp<=0){
+        alert("🏆 You Win!");
+        location.reload();
+    }
+    if(towers[0].hp<=0){
+        alert("💀 You Lose!");
+        location.reload();
+    }
+}
+
+function randomCard(){
+    let keys=Object.keys(troopTypes);
+    return keys[Math.floor(Math.random()*keys.length)];
+}
+</script>
+
+</body>
+</html>
